@@ -1,0 +1,98 @@
+@rendermode InteractiveServer
+@page "/orders"
+@using Restaurant.Services
+@inject Client ApiClient
+@inject NavigationManager Navigation
+
+<h3>Orders</h3>
+
+<button type="button" class="btn btn-primary mb-3" @onclick="GoToCreateOrder">
+    <span class="bi bi-plus-circle"></span> Create New Order
+</button>
+
+@if (orders == null)
+{
+    <p><em>Loading...</em></p>
+}
+else if (!orders.Any())
+{
+    <p>No orders found.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th></th>
+                <th>Order Id</th>
+                <th>Customer Name</th>
+                <th>Order Date</th>
+                <th>Total Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var order in orders)
+            {
+                var collapseId = $"collapseDetails{order.OrderId}";
+                <tr>
+                    <td>
+                        <button class="btn btn-link p-0" type="button" data-bs-toggle="collapse" data-bs-target="#@collapseId" aria-expanded="false" aria-controls="@collapseId">
+                            <span class="bi bi-plus-square"></span>
+                        </button>
+                    </td>
+                    <td>@order.OrderId</td>
+                    <td>@order.CustomerName</td>
+                    <td>@order.OrderDate.ToString("yyyy-MM-dd")</td>
+                    <td>@order.TotalAmount</td>
+                </tr>
+                <tr class="collapse" id="@collapseId">
+                    <td colspan="5" class="p-0">
+                        @if (order.OrderDetails != null && order.OrderDetails.Any())
+                        {
+                            <table class="table mb-0 table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Product</th>
+                                        <th>Quantity</th>
+                                        <th>Unit Price</th>
+                                        <th>Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var detail in order.OrderDetails)
+                                    {
+                                        <tr>
+                                            <td>@detail.Product?.Name</td>
+                                            <td>@detail.Quantity</td>
+                                            <td>@detail.UnitPrice</td>
+                                            <td>@(detail.Quantity * detail.UnitPrice)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                        else
+                        {
+                            <div class="p-2">No details.</div>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<OrderDto>? orders;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await ApiClient.OrderAllAsync();
+        orders = result?.ToList() ?? new List<OrderDto>();
+    }
+
+    private void GoToCreateOrder()
+    {
+        Navigation.NavigateTo("/orders/create");
+    }
+}

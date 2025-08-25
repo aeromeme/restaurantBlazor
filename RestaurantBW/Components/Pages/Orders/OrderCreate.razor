@@ -1,0 +1,184 @@
+@page "/orders/create"
+@using Restaurant.Services
+@inject Client ApiClient
+@inject AutoMapper.IMapper Mapper
+@rendermode InteractiveServer
+
+
+<h3>Create Order</h3>
+
+<EditForm Model="@order" OnValidSubmit="HandleValidSubmit">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="mb-3">
+        <label class="form-label">Customer Name</label>
+        <InputText class="form-control" @bind-Value="order.CustomerName" />
+        <ValidationMessage For="@(() => order.CustomerName)" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Order Date</label>
+        <InputDate class="form-control" @bind-Value="order.OrderDate" readonly />
+        <ValidationMessage For="@(() => order.OrderDate)" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label fw-bold">Total Amount:</label>
+        <span>@TotalAmount.ToString("C")</span>
+    </div>
+
+    <h5>Order Details</h5>
+    <button type="button" class="btn btn-success mb-2" @onclick="ShowAddDetailPopup">
+        <span class="bi bi-plus"></span> Add Detail
+    </button>
+
+    @if (order.OrderDetails != null && order.OrderDetails.Any())
+    {
+        <table class="table table-sm">
+            <thead>
+                <tr>
+                    <th>Product</th>
+                    <th>Quantity</th>
+                    <th>Price</th>
+                    <th>Total</th>
+                    <th>Options</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var detail in order.OrderDetails)
+                {
+                    <tr>
+                        <td>@detail.Product.Name</td>
+                        <td>@detail.Quantity</td>
+                        <td>@detail.UnitPrice</td>
+                        <td>@((detail.Quantity * detail.UnitPrice).ToString("C"))</td>
+                        <td>
+                            <button class="btn btn-sm btn-warning" type="button" @onclick="() => EditDetail(detail)">
+                                <span class="bi bi-pencil"></span> Edit
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <div class="text-muted">No order details added yet.</div>
+    }
+
+   
+
+    <button type="submit" class="btn btn-primary">Create Order</button>
+</EditForm>
+
+<OrderDetailPopup IsOpen="@showDetailPopup"
+                  Title="@(editingDetail == null ? "Add Order Detail" : "Edit Order Detail")"
+                  OnClose="HideAddDetailPopup"
+                  OnCreate="AddOrUpdateOrderDetail"
+                  DetailToEdit="editingDetail" />
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert alert-info mt-3">@message</div>
+}
+
+@code {
+    private OrderDto order = new() { OrderDate = DateTimeOffset.Now, OrderDetails = new List<OrderDetailDto>() };
+    private string? message;
+    private bool showDetailPopup = false;
+    private OrderDetailDto? editingDetail = null;
+
+    private void ShowAddDetailPopup()
+    {
+        editingDetail = null;
+        showDetailPopup = true;
+    }
+
+    private void HideAddDetailPopup()
+    {
+        showDetailPopup = false;
+    }
+
+    private void AddOrUpdateOrderDetail(OrderDetailDto detail)
+    {
+        var existing = order.OrderDetails.FirstOrDefault(d => d.ProductId == detail.ProductId);
+
+        if (editingDetail != null)
+        {
+            // Editing: check if product was changed
+            if (editingDetail.ProductId != detail.ProductId)
+            {
+                // Product changed
+                if (existing != null)
+                {
+                    // Sum quantities and remove the old detail
+                    existing.Quantity += detail.Quantity;
+                    existing.UnitPrice = detail.UnitPrice;
+                    existing.Amount = existing.Quantity * existing.UnitPrice;
+                    existing.Product = detail.Product;
+
+                    // Remove the old detail
+                    order.OrderDetails.Remove(editingDetail);
+                }
+                else
+                {
+                    // No existing, just update the editing detail to new product
+                    editingDetail.ProductId = detail.ProductId;
+                    editingDetail.Quantity = detail.Quantity;
+                    editingDetail.UnitPrice = detail.UnitPrice;
+                    editingDetail.Amount = detail.Quantity * detail.UnitPrice;
+                    editingDetail.Product = detail.Product;
+                }
+            }
+            else
+            {
+                // Product not changed, just update the detail
+                editingDetail.Quantity = detail.Quantity;
+                editingDetail.UnitPrice = detail.UnitPrice;
+                editingDetail.Amount = detail.Quantity * detail.UnitPrice;
+                editingDetail.Product = detail.Product;
+            }
+        }
+        else
+        {
+            // Adding: if exists, sum quantities; else, add new
+            if (existing != null)
+            {
+                existing.Quantity += detail.Quantity;
+                existing.Amount = existing.Quantity * existing.UnitPrice;
+            }
+            else
+            {
+                detail.Amount = detail.Quantity * detail.UnitPrice;
+                order.OrderDetails.Add(detail);
+            }
+        }
+
+        showDetailPopup = false;
+        editingDetail = null;
+        StateHasChanged();
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        var createOrder = Mapper.Map<CreateOrderDto>(order);
+        var created = await ApiClient.OrderPOSTAsync(createOrder);
+        if (created != null)
+        {
+            message = $"Order created! Id: {created.OrderId}";
+            order = new() { OrderDate = DateTimeOffset.Now, OrderDetails = new List<OrderDetailDto>() };
+        }
+        else
+        {
+            message = "Failed to create order.";
+        }
+    }
+
+    private void EditDetail(OrderDetailDto detail)
+    {
+        editingDetail = detail;
+        showDetailPopup = true;
+    }
+
+    private decimal TotalAmount => order.OrderDetails.Sum(d => (decimal)(d.Quantity * d.UnitPrice));
+}

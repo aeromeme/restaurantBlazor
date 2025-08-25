@@ -1,0 +1,19 @@
+﻿@page "/"
+@inject IServiceProvider ServiceProvider
+@inject IHostEnvironment env
+
+<PageTitle>Home</PageTitle>
+
+<h1>Hello, world!</h1>
+
+Welcome to your new app.
+
+<p>Environment: @env.EnvironmentName</p>
+
+@code{
+    protected override void OnInitialized()
+    {
+        var isWebAssembly = OperatingSystem.IsBrowser();
+        Console.WriteLine(isWebAssembly ? "WASM" : "Server");
+    }
+}

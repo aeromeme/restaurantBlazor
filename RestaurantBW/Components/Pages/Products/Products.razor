@@ -1,0 +1,128 @@
+@page "/products"
+@using Restaurant.Services
+@inject Restaurant.Services.Client ApiClient
+@rendermode InteractiveServer
+
+<h3>Products</h3>
+
+<button class="btn btn-primary mb-3" @onclick="ShowDialog">Create</button>
+
+<ProductPopup IsOpen="@showDialog"
+              Title="@popupTitle"
+              OnClose="HideDialog"
+              OnCreate="PostOrEditProduct"
+              ProductToEdit="editingProduct" />
+
+@if (products == null)
+{
+    <p><em>Loading...</em></p>
+}
+else if (!products.Any())
+{
+    <p>No products found.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Id</th>
+                <th>Name</th>
+                <th>Price</th>
+                <th>Stock</th>
+                <th>Category</th>
+                <th>Options</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var product in products)
+            {
+                <tr>
+                    <td>@product.Id</td>
+                    <td>@product.Name</td>
+                    <td>@product.Price</td>
+                    <td>@product.Stock</td>
+                    <td>@product.Category?.Name</td>
+                    <td>
+                        <button class="btn btn-sm btn-warning me-2" @onclick="() => EditProduct(product)">Edit</button>
+                        <button class="btn btn-sm btn-danger" @onclick="() => DeleteProduct(product.Id)">Delete</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<ProductDto>? products;
+    private bool showDialog = false;
+    private string popupTitle = "Create Product";
+    private ProductDto? editingProduct;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await ApiClient.ProductsAllAsync();
+        products = result?.ToList() ?? new List<ProductDto>();
+    }
+
+    private void ShowDialog()
+    {
+        popupTitle = "Create Product";
+        editingProduct = null;
+        showDialog = true;
+    }
+
+    private void HideDialog() => showDialog = false;
+
+    // Handles both create and edit
+    private async Task PostOrEditProduct(CreateProductDto dto)
+    {
+        if (editingProduct == null)
+        {
+            // Create
+            var createdProduct = await ApiClient.ProductsPOSTAsync(dto);
+            if (createdProduct != null)
+            {
+                products ??= new List<ProductDto>();
+                products.Add(createdProduct);
+            }
+        }
+        else
+        {
+            // Edit
+            var updatedProduct = await ApiClient.ProductsPUTAsync(editingProduct.Id, new UpdateProductDto
+            {
+                Id = editingProduct.Id,
+                Name = dto.Name,
+                Price = dto.Price,
+                CategoryId = dto.CategoryId
+            });
+
+            // Update local list
+            if (updatedProduct != null && products != null)
+            {
+                var index = products.FindIndex(p => p.Id == updatedProduct.Id);
+                if (index != -1)
+                {
+                    products[index] = updatedProduct;
+                }
+            }
+        }
+        showDialog = false;
+        StateHasChanged();
+    }
+
+    private void EditProduct(ProductDto product)
+    {
+        popupTitle = "Edit Product";
+        editingProduct = product;
+        showDialog = true;
+    }
+
+    private async Task DeleteProduct(int id)
+    {
+        await ApiClient.ProductsDELETEAsync(id);
+        products = products?.Where(p => p.Id != id).ToList();
+        StateHasChanged();
+    }
+}

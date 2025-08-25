@@ -1,0 +1,148 @@
+@using Restaurant.Services
+@inject Client ApiClient
+
+@if (IsOpen)
+{
+    <div class="modal-backdrop fade show"></div>
+    <div class="modal show d-block" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@Title</h5>
+                    <button type="button" class="btn-close" @onclick="Close"></button>
+                </div>
+                <EditForm EditContext="@editContext" OnValidSubmit="HandleValidSubmit">
+                    <DataAnnotationsValidator />
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Product</label>
+                            <InputSelect class="form-control" @bind-Value="selectedProductId">
+                                <option value="0">-- Select Product --</option>
+                                @if (products != null)
+                                {
+                                    @foreach (var prod in products)
+                                    {
+                                        <option value="@prod.Id">@prod.Name</option>
+                                    }
+                                }
+                            </InputSelect>
+                            @if (showProductError)
+                            {
+                                <div class="text-danger">Product is required</div>
+                            }
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Quantity</label>
+                            <InputNumber class="form-control" @bind-Value="detail.Quantity" min="1" />
+                            <ValidationMessage For="@(() => detail.Quantity)" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Unit Price</label>
+                            <InputNumber class="form-control" @bind-Value="detail.UnitPrice" readonly />
+                            <ValidationMessage For="@(() => detail.UnitPrice)" />
+                        </div>
+                        <ValidationSummary />
+                    </div>
+                    <div class="modal-footer">
+                        <button type="submit" class="btn btn-primary">
+                            @(DetailToEdit == null ? "Add" : "Update")
+                        </button>
+                        <button type="button" class="btn btn-secondary" @onclick="Close">Close</button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<OrderDetailDto> OnCreate { get; set; }
+    [Parameter] public OrderDetailDto? DetailToEdit { get; set; }
+
+    private OrderDetailDto detail = new();
+    private List<ProductDto>? products;
+    private EditContext? editContext;
+    private bool showProductError = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        products = (await ApiClient.ProductsAllAsync())?.ToList();
+        editContext = new EditContext(detail);
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (DetailToEdit != null)
+        {
+            detail = new OrderDetailDto
+            {
+                ProductId = DetailToEdit.ProductId,
+                Quantity = DetailToEdit.Quantity,
+                UnitPrice = DetailToEdit.UnitPrice
+            };
+        }
+        else
+        {
+            detail = new OrderDetailDto { Quantity = 1,UnitPrice=0 };
+        }
+
+        editContext = new EditContext(detail);
+        showProductError = false;
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        showProductError = detail.ProductId == 0;
+        if (showProductError)
+        {
+            editContext?.NotifyValidationStateChanged();
+            return;
+        }
+
+        detail.Product = products?.FirstOrDefault(p => p.Id == detail.ProductId);
+        if (OnCreate.HasDelegate)
+            await OnCreate.InvokeAsync(detail);
+
+        // Reset for next use
+        detail = new OrderDetailDto();
+        editContext = new EditContext(detail);
+        showProductError = false;
+    }
+
+    private async Task Close()
+    {
+        if (OnClose.HasDelegate)
+            await OnClose.InvokeAsync();
+    }
+
+    private void OnProductChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int selectedId) && products != null)
+        {
+            detail.ProductId = selectedId;
+            var selectedProduct = products.FirstOrDefault(p => p.Id == selectedId);
+            detail.UnitPrice = selectedProduct?.Price ?? 0;
+            StateHasChanged();
+        }
+    }
+
+    private int selectedProductId
+    {
+        get => detail.ProductId;
+        set
+        {
+            if (detail.ProductId != value)
+            {
+                detail.ProductId = value;
+                if (products != null)
+                {
+                    var selectedProduct = products.FirstOrDefault(p => p.Id == value);
+                    detail.UnitPrice = selectedProduct?.Price ?? 0;
+                }
+            }
+        }
+    }
+}
