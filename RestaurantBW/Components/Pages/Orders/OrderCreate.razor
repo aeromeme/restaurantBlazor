@@ -1,11 +1,13 @@
 @page "/orders/create"
+@page "/orders/create/{OrderId:int?}"
 @using Restaurant.Services
 @inject Client ApiClient
 @inject AutoMapper.IMapper Mapper
+@inject NavigationManager Navigation
 @rendermode InteractiveServer
 
 
-<h3>Create Order</h3>
+<h3>@(OrderId.HasValue ? $"Edit Order #{OrderId}" : "Create Order")</h3>
 
 <EditForm Model="@order" OnValidSubmit="HandleValidSubmit">
     <DataAnnotationsValidator />
@@ -55,6 +57,9 @@
                             <button class="btn btn-sm btn-warning" type="button" @onclick="() => EditDetail(detail)">
                                 <span class="bi bi-pencil"></span> Edit
                             </button>
+                            <button class="btn btn-sm btn-danger ms-1" type="button" @onclick="() => DeleteDetail(detail)">
+                                <span class="bi bi-trash"></span> Delete
+                            </button>
                         </td>
                     </tr>
                 }
@@ -68,7 +73,9 @@
 
    
 
-    <button type="submit" class="btn btn-primary">Create Order</button>
+    <button type="submit" class="btn btn-primary">
+        @(OrderId.HasValue ? "Update Order" : "Create Order")
+    </button>
 </EditForm>
 
 <OrderDetailPopup IsOpen="@showDetailPopup"
@@ -83,6 +90,8 @@
 }
 
 @code {
+    [Parameter] public int? OrderId { get; set; }
+
     private OrderDto order = new() { OrderDate = DateTimeOffset.Now, OrderDetails = new List<OrderDetailDto>() };
     private string? message;
     private bool showDetailPopup = false;
@@ -161,16 +170,45 @@
 
     private async Task HandleValidSubmit()
     {
-        var createOrder = Mapper.Map<CreateOrderDto>(order);
-        var created = await ApiClient.OrderPOSTAsync(createOrder);
-        if (created != null)
+        bool isEdit = OrderId.HasValue && order.OrderId == OrderId.Value;
+        bool success = false;
+
+        if (isEdit)
         {
-            message = $"Order created! Id: {created.OrderId}";
-            order = new() { OrderDate = DateTimeOffset.Now, OrderDetails = new List<OrderDetailDto>() };
+            // Update (PUT)
+            var updated = await ApiClient.OrderPUTAsync(order.OrderId, order);
+            if (updated != null)
+            {
+                message = $"Order updated! Id: {updated.OrderId}";
+                success = true;
+            }
+            else
+            {
+                message = "Failed to update order.";
+            }
         }
         else
         {
-            message = "Failed to create order.";
+            // Create (POST)
+            var created = await ApiClient.OrderPOSTAsync(Mapper.Map<CreateOrderDto>(order));
+            if (created != null)
+            {
+                message = $"Order created! Id: {created.OrderId}";
+                success = true;
+            }
+            else
+            {
+                message = "Failed to create order.";
+            }
+        }
+
+        StateHasChanged();
+
+        if (success)
+        {
+            // Wait 1.5 seconds, then redirect to order list
+            await Task.Delay(1500);
+            Navigation.NavigateTo("/orders");
         }
     }
 
@@ -180,5 +218,37 @@
         showDetailPopup = true;
     }
 
+    private void DeleteDetail(OrderDetailDto detail)
+    {
+        // Remove the detail from the order
+        order.OrderDetails.Remove(detail);
+
+        StateHasChanged();
+    }
+
     private decimal TotalAmount => order.OrderDetails.Sum(d => (decimal)(d.Quantity * d.UnitPrice));
+
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (OrderId.HasValue)
+        {
+            var existingOrder = await ApiClient.OrderGETAsync(OrderId.Value);
+            if (existingOrder != null)
+            {
+                order = existingOrder;
+                message = null; // Clear any previous error
+            }
+            else
+            {
+                order = new() { OrderDate = DateTimeOffset.Now, OrderDetails = new List<OrderDetailDto>() };
+                message = $"Order with ID {OrderId.Value} was not found.";
+            }
+        }
+        else
+        {
+            order = new() { OrderDate = DateTimeOffset.Now, OrderDetails = new List<OrderDetailDto>() };
+            message = null;
+        }
+    }
 }

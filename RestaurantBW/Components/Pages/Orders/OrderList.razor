@@ -3,6 +3,7 @@
 @using Restaurant.Services
 @inject Client ApiClient
 @inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
 
 <h3>Orders</h3>
 
@@ -28,6 +29,7 @@ else
                 <th>Customer Name</th>
                 <th>Order Date</th>
                 <th>Total Amount</th>
+                <th>Options</th>
             </tr>
         </thead>
         <tbody>
@@ -44,9 +46,17 @@ else
                     <td>@order.CustomerName</td>
                     <td>@order.OrderDate.ToString("yyyy-MM-dd")</td>
                     <td>@order.TotalAmount</td>
+                    <td>
+                        <button class="btn btn-sm btn-warning me-2" @onclick="() => EditOrder(order.OrderId)">
+                            <span class="bi bi-pencil"></span> Edit
+                        </button>
+                        <button class="btn btn-sm btn-danger" @onclick="() => DeleteOrder(order.OrderId)">
+                            <span class="bi bi-trash"></span> Delete
+                        </button>
+                    </td>
                 </tr>
                 <tr class="collapse" id="@collapseId">
-                    <td colspan="5" class="p-0">
+                    <td colspan="6" class="p-0">
                         @if (order.OrderDetails != null && order.OrderDetails.Any())
                         {
                             <table class="table mb-0 table-sm">
@@ -94,5 +104,21 @@ else
     private void GoToCreateOrder()
     {
         Navigation.NavigateTo("/orders/create");
+    }
+
+    private void EditOrder(int orderId)
+    {
+        Navigation.NavigateTo($"/orders/create/{orderId}");
+    }
+
+    private async Task DeleteOrder(int orderId)
+    {
+        // Optionally confirm deletion
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Are you sure you want to delete order {orderId}?"))
+            return;
+
+        await ApiClient.OrderDELETEAsync(orderId);
+        orders = orders?.Where(o => o.OrderId != orderId).ToList();
+        StateHasChanged();
     }
 }
